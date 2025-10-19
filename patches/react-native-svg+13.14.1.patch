@@ -1,0 +1,26 @@
+diff --git a/node_modules/react-native-svg/android/src/main/java/com/horcrux/svg/SvgPackage.java b/node_modules/react-native-svg/android/src/main/java/com/horcrux/svg/SvgPackage.java
+index 1234567..abcdefg 100644
+--- a/node_modules/react-native-svg/android/src/main/java/com/horcrux/svg/SvgPackage.java
++++ b/node_modules/react-native-svg/android/src/main/java/com/horcrux/svg/SvgPackage.java
+@@ -241,7 +241,7 @@ public class SvgPackage extends TurboReactPackage {
+   /** {@inheritDoc} */
+   @Override
+   public List<String> getViewManagerNames(ReactApplicationContext reactContext) {
+-    return (List<String>) getViewManagersMap(reactContext).keySet();
++    return new ArrayList<>(getViewManagersMap(reactContext).keySet());
+   }
+ 
+   @Override
+diff --git a/node_modules/react-native-svg/android/src/main/java/com/horcrux/svg/VirtualView.java b/node_modules/react-native-svg/android/src/main/java/com/horcrux/svg/VirtualView.java
+index c414af2..c1286dc 100644
+--- a/node_modules/react-native-svg/android/src/main/java/com/horcrux/svg/VirtualView.java
++++ b/node_modules/react-native-svg/android/src/main/java/com/horcrux/svg/VirtualView.java
+@@ -104,7 +104,7 @@ public abstract class VirtualView extends ReactViewGroup {
+   ArrayList<PathElement> elements;
+   PointerEvents mPointerEvents;
+ 
+-  void setPointerEvents(PointerEvents pointerEvents) {
++  public void setPointerEvents(PointerEvents pointerEvents) {
+     mPointerEvents = pointerEvents;
+   }
+ 

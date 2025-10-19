@@ -1,0 +1,38 @@
+{
+  "build": {
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal",
+      "env": {
+        "DEBUG_LOG_WEBHOOK": "true"
+      },
+      "android": {
+        "buildType": "apk"
+      },
+      "ios": {
+        "simulator": true
+      },
+      "channel": "development"
+    },
+    "preview": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "ios": {},
+      "channel": "preview"
+    },
+    "production": {
+      "distribution": "internal",
+      "env": {
+        "NEXT_PUBLIC_API_URL": "https://bulsupms.com",
+        "NEXT_PUBLIC_BACKEND_URL": "https://bulsupms.com"
+      },
+      "android": {
+        "buildType": "apk"
+      },
+      "ios": {},
+      "channel": "production"
+    }
+  }
+}
