@@ -1,1 +1,0 @@
-# Face verify server removed. No requirements.

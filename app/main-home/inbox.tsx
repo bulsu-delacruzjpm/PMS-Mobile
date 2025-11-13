@@ -50,23 +50,73 @@ const Inbox = () => {
   };
 
   return (
-    <View style={{ flex: 1, padding: 12 }}>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-        <Text style={{ fontSize: 20, fontWeight: '700' }}>Conversations</Text>
-        <TouchableOpacity onPress={() => router.push('/contacts')} style={{ padding: 8 }}>
-          <Text style={{ color: '#1976D2' }}>Contacts</Text>
-        </TouchableOpacity>
+    <View style={{ flex: 1, backgroundColor: '#F5F7FA' }}>
+      {/* Red Header with Inbox text at bottom */}
+      <View
+        style={{
+          backgroundColor: '#D32F2F',
+          height: 140,
+          paddingBottom: 12,
+          alignItems: 'center',
+          justifyContent: 'flex-end',
+          elevation: 4,
+        }}
+      >
+        <Text style={{ fontSize: 26, fontWeight: '700', color: '#fff' }}>Inbox</Text>
       </View>
-      <FlatList
-        data={conversations}
-        keyExtractor={(i) => String(i.id)}
-        renderItem={({ item }) => (
-          <TouchableOpacity onPress={() => openConv(item)} style={{ padding: 12, backgroundColor: '#fff', marginBottom: 8, borderRadius: 8 }}>
-            <Text style={{ fontWeight: '600' }}>{getOtherName(item) || `Conversation #${item.id}`}</Text>
-            <Text style={{ color: '#666', fontSize: 12 }}>{item.messages_count || 0} messages • Last {item.last_message_at || ''}</Text>
-          </TouchableOpacity>
-        )}
-      />
+
+      {/* Inbox List */}
+      <View style={{ flex: 1, padding: 16 }}>
+        <FlatList
+          data={conversations}
+          keyExtractor={(i) => String(i.id)}
+          renderItem={({ item }) => (
+            <TouchableOpacity
+              onPress={() => openConv(item)}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                padding: 16,
+                backgroundColor: '#FFFFFF',
+                marginBottom: 12,
+                borderRadius: 12,
+                shadowColor: '#C34C4D',
+                shadowOffset: { width: 0, height: 2 },
+                shadowOpacity: 0.08,
+                shadowRadius: 4,
+                elevation: 2,
+              }}
+            >
+              {/* Profile Icon Holder */}
+              <View
+                style={{
+                  width: 48,
+                  height: 48,
+                  borderRadius: 24,
+                  backgroundColor: '#FEE2E2',
+                  justifyContent: 'center',
+                  alignItems: 'center',
+                  marginRight: 12,
+                }}
+              >
+                <Text style={{ fontWeight: '700', fontSize: 18, color: '#C34C4D' }}>
+                  {(getOtherName(item)?.charAt(0)?.toUpperCase()) || '#'}
+                </Text>
+              </View>
+
+              {/* Text Content */}
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontWeight: '600', fontSize: 16, color: '#C34C4D' }}>
+                  {getOtherName(item) || `Conversation #${item.id}`}
+                </Text>
+                <Text style={{ color: '#888', fontSize: 13, marginTop: 4 }}>
+                  {item.messages_count || 0} messages • Last {item.last_message_at || ''}
+                </Text>
+              </View>
+            </TouchableOpacity>
+          )}
+        />
+      </View>
     </View>
   );
 };

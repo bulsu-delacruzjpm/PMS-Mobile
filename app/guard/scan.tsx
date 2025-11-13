@@ -1,16 +1,16 @@
-import React from 'react';
-import { View, Text, StyleSheet, Button, Alert, ActivityIndicator, FlatList, TouchableOpacity, Linking, TextInput, Image } from 'react-native';
 import { useRouter } from 'expo-router';
+import React from 'react';
+import { ActivityIndicator, Alert, Button, FlatList, Image, Linking, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 // Use expo-camera directly for now. We built a native debug APK so the native module should be
 // available; a static import simplifies behavior and ensures the Camera component is present.
 // Do not import expo-camera at module top-level. We'll dynamically import it
 // after mount to avoid creating promises during render which can trigger
 // the "suspended by an uncached promise" runtime warnings in the new
 // client component model used by expo-router.
-import { API_BASE, apiFetch, isRole } from '../_lib/api';
-import * as ImagePicker from 'expo-image-picker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { PrimaryButton, Card, Header } from '../components/ui';
+import * as ImagePicker from 'expo-image-picker';
+import { apiFetch, isRole } from '../_lib/api';
+import { Card, Header, PrimaryButton } from '../components/ui';
 
 export default function GuardScanScreen() {
   const [hasPermission, setHasPermission] = React.useState<boolean | null>(null);
@@ -28,6 +28,8 @@ export default function GuardScanScreen() {
   const [selectedSlot, setSelectedSlot] = React.useState<any>(null);
   const [layouts, setLayouts] = React.useState<any[]>([]);
   const [layoutsLoading, setLayoutsLoading] = React.useState<boolean>(false);
+  // Store the token extracted from the last successful QR verify; used when creating assignments
+  const [scannedToken, setScannedToken] = React.useState<string | null>(null);
   const [selectedLayoutId, setSelectedLayoutId] = React.useState<number | null>(null);
   const [confirmVisible, setConfirmVisible] = React.useState(false);
   const [errorDetail, setErrorDetail] = React.useState<string | null>(null);
@@ -206,6 +208,22 @@ export default function GuardScanScreen() {
   // normalize response to find user and payload
   const u = (json && json.data && json.data.user) ? json.data.user : (json && json.user) ? json.user : (json && json.data) ? json.data : null;
   const payload = (json && json.data && json.data.payload) ? json.data.payload : (json && json.payload) ? json.payload : null;
+  // Resolve scanned token for use when creating assignments
+  try {
+    let resolvedToken: string | null = null;
+    if (payload && typeof payload === 'object') {
+      if (payload.token) resolvedToken = String(payload.token);
+      else if (payload.t) resolvedToken = String(payload.t);
+    }
+    if (!resolvedToken && json && json.token) resolvedToken = String(json.token);
+    if (!resolvedToken) {
+      const m = String(data).match(/\b[0-9a-f]{64}\b/i);
+      if (m) resolvedToken = m[0];
+    }
+    if (resolvedToken) setScannedToken(resolvedToken);
+    else setScannedToken(null);
+  } catch (e) { setScannedToken(null); }
+
   // Attach richer user details and vehicles for the scanned user.
   // We use /api/users-with-vehicles only to try to obtain a vehicles list quickly,
   // but always fetch the canonical user record `/api/users/{id}` to populate
@@ -249,6 +267,7 @@ export default function GuardScanScreen() {
     }
   }
   setUser(u);
+  setScannedToken(data); // Store the scanned token for assignment use
 
       // If in exit mode, call end-by-vehicle and return early
       if (scanMode === 'exit') {
@@ -393,6 +412,7 @@ export default function GuardScanScreen() {
       }
       // perform assignment call
       try {
+        if (scannedToken) body.scan_token = scannedToken;
         const json = await apiFetch('/api/parking-assignments', { method: 'POST', body: JSON.stringify(body) });
         return { success: true, json };
       } catch (err:any) {
@@ -804,6 +824,7 @@ export default function GuardScanScreen() {
       // eslint-disable-next-line no-console
       console.warn('[GuardScan] assignToSlot request', body);
       try {
+        if (scannedToken) body.scan_token = scannedToken;
         const json = await apiFetch('/api/parking-assignments', { method: 'POST', body: JSON.stringify(body) });
         // eslint-disable-next-line no-console
         console.warn('[GuardScan] assignToSlot success', json);
@@ -845,16 +866,29 @@ export default function GuardScanScreen() {
     } finally { setLoading(false); }
   };
 
+  // reset scanner helper
+  const resetScanner = () => {
+    try { setScanned(false); } catch (e) { /* ignore */ }
+    try { setShowCamera(true); } catch (e) { /* ignore */ }
+    try { setScannedToken(null); } catch (e) { /* ignore */ }
+    processingRef.current = false;
+  };
+
   // If permissions are unknown, prompt the user to request camera access.
   if (hasPermission === null) {
     return (
       <View style={styles.center}>
-        <Text style={{ textAlign: 'center', marginBottom: 12 }}>Camera permission is required to use the scanner.</Text>
-        <Button title="Request Camera Permission" onPress={async () => {
-          // show a brief requesting state
-          setHasPermission(null);
-          await requestPermissions();
-        }} />
+        <Text style={{ textAlign: 'center', marginBottom: 12, marginTop: 350 }}>Camera permission is required to use the scanner.</Text>
+        <TouchableOpacity
+  onPress={async () => {
+    // show a brief requesting state
+    setHasPermission(null);
+    await requestPermissions();
+  }}
+  style={styles.requestPermissionButton}
+>
+  <Text style={styles.requestPermissionButtonText}>Request Camera Permission</Text>
+</TouchableOpacity>
       </View>
     );
   }
@@ -880,89 +914,100 @@ export default function GuardScanScreen() {
   return (
     <View style={styles.container}>
       <Header title="Guard Scanner" subtitle={`Scan QR to ${scanMode === 'assign' ? 'assign' : 'exit'} parking`} />
-      <View style={{ flexDirection: 'row', justifyContent: 'center', paddingVertical: 6 }}>
-        <TouchableOpacity onPress={() => setScanMode('assign')} style={{ padding: 8, backgroundColor: scanMode === 'assign' ? '#C34C4D' : '#eee', borderRadius: 6, marginRight: 8 }}>
-          <Text style={{ color: scanMode === 'assign' ? '#fff' : '#333' }}>Assign</Text>
+
+      {/* Scan mode segmented control */}
+      <View style={styles.segmentRow}>
+        <TouchableOpacity
+          onPress={() => setScanMode('assign')}
+          style={[styles.segmentButton, scanMode === 'assign' ? styles.segmentActive : null]}>
+          <Text style={[styles.segmentText, scanMode === 'assign' ? styles.segmentTextActive : null]}>Assign</Text>
         </TouchableOpacity>
-        <TouchableOpacity onPress={() => setScanMode('exit')} style={{ padding: 8, backgroundColor: scanMode === 'exit' ? '#C34C4D' : '#eee', borderRadius: 6 }}>
-          <Text style={{ color: scanMode === 'exit' ? '#fff' : '#333' }}>Exit</Text>
+        <TouchableOpacity
+          onPress={() => setScanMode('exit')}
+          style={[styles.segmentButton, scanMode === 'exit' ? styles.segmentActive : null]}>
+          <Text style={[styles.segmentText, scanMode === 'exit' ? styles.segmentTextActive : null]}>Exit</Text>
         </TouchableOpacity>
       </View>
+
+      {/* Camera / Scanner area */}
       {!scanned && (
         <View style={styles.scanner}>
-          {/* Render the BarCodeScanner if the native module is present. Prefer using a JSX component
-              variable instead of passing a module object to React.createElement which causes
-              the "type is invalid" runtime error when the module namespace is used. */}
-          {(() => {
-            // Render expo-camera's Camera and use its built-in barcode scanning.
-            // onBarcodeScanned is the prop name used by expo-camera for SDK 51+.
-            try {
-              // trace camera rendering attempts
-              // eslint-disable-next-line no-console
-              console.warn('[GuardScan] attempting to resolve Camera component, hasPermission=', hasPermission, 'cameraLoading=', cameraLoading, 'moduleLoaded=', !!CameraModule);
-              // Resolve the actual Camera component export shape from the dynamically
-              // imported module. Some builds expose the component as the module default,
-              // others as a `.Camera` property or nested.
-              const Imported: any = CameraModule as any;
-              if (cameraLoading) {
-                return (
-                  <View style={{ padding: 12 }}>
-                    <Text>Loading camera module…</Text>
-                  </View>
-                );
-              }
-              if (!Imported) {
-                return (
-                  <View style={{ padding: 12 }}>
-                    <Text>Camera component not available. Ensure `expo-camera` is installed and the app was rebuilt.</Text>
-                  </View>
-                );
-              }
-              const tryKeys = ['Camera', 'camera', 'default', 'Default', 'ExpoCamera'];
-              let Candidate: any = null;
-              // direct function (best case)
-              if (typeof Imported === 'function') Candidate = Imported;
-              // check common keys
-              if (!Candidate && Imported && typeof Imported === 'object') {
-                for (const k of tryKeys) {
-                  if (typeof Imported[k] === 'function') { Candidate = Imported[k]; break; }
+          <View style={styles.cameraContainer}>
+            {(() => {
+              try {
+                // eslint-disable-next-line no-console
+                console.warn('[GuardScan] attempting to resolve Camera component, hasPermission=', hasPermission, 'cameraLoading=', cameraLoading, 'moduleLoaded=', !!CameraModule);
+                const Imported: any = CameraModule as any;
+                if (cameraLoading) {
+                  return (
+                    <View style={styles.cameraPlaceholder}>
+                      <ActivityIndicator size="large" color="#C34C4D" />
+                      <Text style={styles.cameraPlaceholderText}>Loading camera module…</Text>
+                    </View>
+                  );
                 }
-                // if still not found, search values for a function-looking component
-                if (!Candidate) {
-                  for (const v of Object.values(Imported)) {
-                    if (typeof v === 'function') { Candidate = v; break; }
+                if (!Imported) {
+                  return (
+                    <View style={styles.cameraPlaceholder}>
+                      <Text style={styles.cameraPlaceholderText}>Camera not available. Rebuild or run dev client.</Text>
+                    </View>
+                  );
+                }
+                const tryKeys = ['Camera', 'camera', 'default', 'Default', 'ExpoCamera'];
+                let Candidate: any = null;
+                if (typeof Imported === 'function') Candidate = Imported;
+                if (!Candidate && Imported && typeof Imported === 'object') {
+                  for (const k of tryKeys) {
+                    if (typeof Imported[k] === 'function') { Candidate = Imported[k]; break; }
+                  }
+                  if (!Candidate) {
+                    for (const v of Object.values(Imported)) {
+                      if (typeof v === 'function') { Candidate = v; break; }
+                    }
                   }
                 }
+                if (!Candidate) {
+                  const available = Imported && typeof Imported === 'object' ? Object.keys(Imported).join(', ') : String(typeof Imported);
+                  // eslint-disable-next-line no-console
+                  console.warn('[GuardScan] Camera exports available:', available);
+                  return (
+                    <View style={styles.cameraPlaceholder}>
+                      <Text style={styles.cameraPlaceholderText}>Camera component not available.</Text>
+                      <Text style={styles.cameraExportInfo}>Detected exports: {available}</Text>
+                    </View>
+                  );
+                }
+                const CameraComp: any = Candidate;
+                const cameraProps: any = {
+                  style: { flex: 1 },
+                  type: 'back',
+                  onBarcodeScanned: scanned ? undefined : handleBarCodeScanned,
+                  onBarCodeScanned: scanned ? undefined : handleBarCodeScanned,
+                  barcodeScannerSettings: {}
+                };
+                return <CameraComp {...cameraProps} />;
+              } catch (e) {
+                return <Text style={styles.cameraPlaceholderText}>Camera component not available. Ensure `expo-camera` is installed.</Text>;
               }
-              if (!Candidate) {
-                const available = Imported && typeof Imported === 'object' ? Object.keys(Imported).join(', ') : String(typeof Imported);
-                // eslint-disable-next-line no-console
-                console.warn('[GuardScan] Camera exports available:', available);
-                return (
-                  <View style={{ padding: 12 }}>
-                    <Text>Camera component not available. Ensure `expo-camera` is installed and the app was rebuilt.</Text>
-                    <Text style={{ marginTop: 8, fontSize: 12, color: '#666' }}>Detected exports: {available}</Text>
-                  </View>
-                );
-              }
-              const CameraComp: any = Candidate;
-              // Provide both handler prop names (onBarCodeScanned and onBarcodeScanned)
-              // to support different expo-camera versions.
-              const cameraProps: any = {
-                style: { flex: 1 },
-                type: 'back',
-                // provide both handler prop names (some builds expect different casing)
-                onBarcodeScanned: scanned ? undefined : handleBarCodeScanned,
-                onBarCodeScanned: scanned ? undefined : handleBarCodeScanned,
-                barcodeScannerSettings: {}
-              };
-              return <CameraComp {...cameraProps} />;
-            } catch (e) {
-              return <Text>Camera component not available. Ensure `expo-camera` is installed and the app was rebuilt.</Text>;
-            }
-          })()}
+            })()}
+
+            {/* scanning guide overlay */}
+            <View pointerEvents="none" style={styles.scanOverlay}>
+              <View style={styles.overlayRow} />
+              <View style={styles.overlayCenter}>
+                <View style={styles.overlaySide} />
+                <View style={styles.scanFrame} />
+                <View style={styles.overlaySide} />
+              </View>
+              <View style={styles.overlayRow}>
+                <Text style={styles.scanHint}>Align QR inside frame</Text>
+              </View>
+            </View>
+          </View>
         </View>
       )}
+
+      {/* Processing overlay */}
       {loading && (
         <View style={styles.processingOverlay} pointerEvents="none">
           <View style={styles.processingBox}>
@@ -971,52 +1016,71 @@ export default function GuardScanScreen() {
           </View>
         </View>
       )}
+
+      {/* User card */}
       {user && (
-        <Card style={{ margin: 12 }}>
-          <Text style={{ fontWeight: '700', fontSize: 16 }}>User: {user.name}</Text>
-              <Text>Pending: {String(user.userDetail?.from_pending ?? false)}</Text>
-              <Text>Plate: {selectedVehicle?.plate_number || (user.vehicles && user.vehicles[0]?.plate_number)}</Text>
-              <Text>Department: {user.userDetail?.department ?? user.department ?? 'N/A'}</Text>
-              {/* Show ID number (student_no / id_number / faculty_id / employee_id) when available */}
-              <Text>ID No: {user.userDetail?.student_no || user.userDetail?.faculty_id || user.userDetail?.employee_id || 'N/A'}</Text>
-              {/* If an ID file was uploaded/displayable, show a small preview or button to open it */}
-              {user.userDetail?.id_path ? (
-                <View style={{ marginTop: 8 }}>
-                  {(() => {
-                    const uri = String(user.userDetail.id_path);
-                    const isImage = /\.(jpe?g|png|gif|webp)(\?|#|$)/i.test(uri) || /^data:image\//i.test(uri);
-                    if (isImage) {
-                      return (
-                        <TouchableOpacity onPress={() => { try { Linking.openURL(uri); } catch (e) { /* ignore */ } }}>
-                          <Image source={{ uri }} style={{ width: 120, height: 80, borderRadius: 6 }} resizeMode="cover" />
-                        </TouchableOpacity>
-                      );
-                    }
-                    return (
-                      <TouchableOpacity onPress={() => { try { Linking.openURL(uri); } catch (e) { /* ignore */ } }} style={{ padding: 8, backgroundColor: '#eee', borderRadius: 6 }}>
-                        <Text style={{ color: '#333' }}>View ID document</Text>
-                      </TouchableOpacity>
-                    );
-                  })()}
-                </View>
-              ) : null}
-          {autoAssignStatus ? <Text style={{ marginTop: 8, color: '#6B7280' }}>Auto-assign: {autoAssignStatus}</Text> : null}
+        <Card style={styles.userCard}>
+          <View style={styles.userHeader}>
+            <Text style={styles.userName}>{user.name}</Text>
+            {user.userDetail?.from_pending ? <View style={styles.badge}><Text style={styles.badgeText}>Pending</Text></View> : null}
+          </View>
+
+          <View style={styles.userRow}>
+            <Text style={styles.userLabel}>Plate</Text>
+            <Text style={styles.userValue}>{selectedVehicle?.plate_number || (user.vehicles && user.vehicles[0]?.plate_number) || '—'}</Text>
+          </View>
+          <View style={styles.userRow}>
+            <Text style={styles.userLabel}>Department</Text>
+            <Text style={styles.userValue}>{user.userDetail?.department ?? user.department ?? 'N/A'}</Text>
+          </View>
+          <View style={styles.userRow}>
+            <Text style={styles.userLabel}>ID No</Text>
+            <Text style={styles.userValue}>{user.userDetail?.student_no || user.userDetail?.faculty_id || user.userDetail?.employee_id || 'N/A'}</Text>
+          </View>
+
+          {user.userDetail?.id_path ? (
+            <View style={styles.idPreview}>
+              {(() => {
+                const uri = String(user.userDetail.id_path);
+                const isImage = /\.(jpe?g|png|gif|webp)(\?|#|$)/i.test(uri) || /^data:image\//i.test(uri);
+                if (isImage) {
+                  return (
+                    <TouchableOpacity onPress={() => { try { Linking.openURL(uri); } catch (e) { /* ignore */ } }}>
+                      <Image source={{ uri }} style={styles.idImage} resizeMode="cover" />
+                    </TouchableOpacity>
+                  );
+                }
+                return (
+                  <TouchableOpacity onPress={() => { try { Linking.openURL(uri); } catch (e) { /* ignore */ } }} style={styles.idDocButton}>
+                    <Text style={styles.idDocText}>View ID document</Text>
+                  </TouchableOpacity>
+                );
+              })()}
+            </View>
+          ) : null}
+
+          {autoAssignStatus ? <Text style={styles.autoAssignText}>Auto-assign: {autoAssignStatus}</Text> : null}
           {autoAssignInProgress ? <PrimaryButton title="Cancel auto-assign" onPress={() => { autoAssignAbortRef.current = true; setAutoAssignStatus('Cancelling'); }} style={{ marginTop: 8 }} /> : null}
         </Card>
       )}
-      {/* Layout selection: show when user is loaded and guard has not selected a layout yet */}
+
+      {/* Vehicle picker */}
       {user && scanned && showVehiclePicker && (
-        <View style={{ marginVertical: 8 }}>
-          <Text style={{ fontWeight: '700', marginBottom: 6 }}>Choose vehicle for assignment</Text>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Choose vehicle</Text>
+          <View style={styles.vehicleRow}>
             {(user.vehicles || []).map((v:any) => {
               const t = String(v.vehicle_type || '').toLowerCase();
               const emoji = t.includes('motor') ? '🏍️' : t.includes('bicycle') ? '🚲' : '🚗';
+              const isSelected = selectedVehicle && selectedVehicle.id === v.id;
               return (
-                <TouchableOpacity key={v.id} onPress={() => { setSelectedVehicle(v); setShowVehiclePicker(false); loadLayouts(); }} style={{ width: '48%', margin: '1%', padding: 12, backgroundColor: '#fff', borderRadius: 8, alignItems: 'center', justifyContent: 'center' }}>
-                  <Text style={{ fontSize: 28 }}>{emoji}</Text>
-                  <Text style={{ marginTop: 8 }}>{v.plate_number || v.plate || 'No plate'}</Text>
-                  <Text style={{ color: '#666', fontSize: 12 }}>{v.vehicle_type || 'unknown'}</Text>
+                <TouchableOpacity
+                  key={v.id}
+                  onPress={() => { setSelectedVehicle(v); setShowVehiclePicker(false); loadLayouts(); }}
+                  style={[styles.vehicleCard, isSelected ? styles.vehicleCardSelected : null]}>
+                  <Text style={styles.vehicleEmoji}>{emoji}</Text>
+                  <Text style={styles.vehiclePlate}>{v.plate_number || v.plate || 'No plate'}</Text>
+                  <Text style={styles.vehicleType}>{v.vehicle_type || 'unknown'}</Text>
                 </TouchableOpacity>
               );
             })}
@@ -1024,61 +1088,158 @@ export default function GuardScanScreen() {
         </View>
       )}
 
+      {/* Layout picker */}
       {user && scanned && !showVehiclePicker && layouts && layouts.length > 0 && !selectedLayoutId && (
-        <View style={{ marginVertical: 8 }}>
-          <Text style={{ fontWeight: '700', marginBottom: 6 }}>Choose a parking layout</Text>
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Choose layout</Text>
           {layouts.map(l => (
-            <View key={l.id} style={{ padding: 8, backgroundColor: '#fff', marginBottom: 6, borderRadius: 6 }}>
-              <TouchableOpacity onPress={() => selectLayout(l.id)} style={{ flexDirection: 'row', alignItems: 'center' }}>
-                <Text style={{ flex: 1 }}>{l.name} ({(l.parking_slots || []).length} slots)</Text>
-                <Text style={{ fontSize: 22, marginLeft: 8 }}>🗺️</Text>
-              </TouchableOpacity>
-            </View>
+            <TouchableOpacity key={l.id} onPress={() => selectLayout(l.id)} style={styles.layoutCard}>
+              <Text style={{ flex: 1 }}>{l.name} <Text style={styles.muted}>({(l.parking_slots || []).length} slots)</Text></Text>
+              <Text style={styles.layoutIcon}>🗺️</Text>
+            </TouchableOpacity>
           ))}
         </View>
       )}
-      {user && slots.length === 0 && !loading && (
-        <View style={{ marginVertical: 8 }}>
-          <Text style={{ marginBottom: 8 }}></Text>
-        </View>
-      )}
+
+      {/* Slots list */}
       {slots.length > 0 && (
         <View style={styles.list}>
-          <Text style={styles.title}>Available slots ({slots.length})</Text>
-          <View style={{ flexDirection: 'row', marginBottom: 6 }}>
-            <Button title="View layout" onPress={() => { if (lastLayoutId) router.push({ pathname: '/parking-assignment/[id]', params: { id: String(lastLayoutId) } } as any); else Alert.alert('No layout', 'No layout selected'); }} />
-            <View style={{ width: 8 }} />
-            {autoAssignInProgress ? <Button title="Cancel auto-assign" onPress={() => { autoAssignAbortRef.current = true; setAutoAssignStatus('Cancelling'); }} /> : null}
+          <View style={styles.listHeader}>
+            <Text style={styles.title}>Available slots ({slots.length})</Text>
+            <View style={styles.listActions}>
+              <TouchableOpacity style={styles.linkButton} onPress={() => { if (lastLayoutId) router.push({ pathname: '/parking-assignment/[id]', params: { id: String(lastLayoutId) } } as any); else Alert.alert('No layout', 'No layout selected'); }}>
+                <Text style={styles.linkText}>View layout</Text>
+              </TouchableOpacity>
+              {autoAssignInProgress ? (
+                <TouchableOpacity style={[styles.linkButton, { marginLeft: 8 }]} onPress={() => { autoAssignAbortRef.current = true; setAutoAssignStatus('Cancelling'); }}>
+                  <Text style={styles.linkText}>Cancel</Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
           </View>
-          <FlatList data={slots} keyExtractor={(i:any)=>String(i.id)} renderItem={({item})=> (
-            <TouchableOpacity onPress={()=>{ setSelectedSlot(item); assignToSlot(item); }} style={[styles.slot, selectedSlot?.id===item.id?{backgroundColor:'#cde'}:null]}>
-              <Text>#{item.space_number} - {item.space_type} - {item.space_status}</Text>
-            </TouchableOpacity>
-          )} />
+
+          <FlatList
+            data={slots}
+            keyExtractor={(i:any)=>String(i.id)}
+            renderItem={({item})=> (
+              <TouchableOpacity onPress={()=>{ setSelectedSlot(item); assignToSlot(item); }} style={[styles.slotCard, selectedSlot?.id===item.id?styles.slotSelected:null]}>
+                <View style={styles.slotLeft}>
+                  <Text style={styles.slotNumber}>#{item.space_number}</Text>
+                  <Text style={styles.slotMeta}>{item.space_type} • {item.space_status}</Text>
+                </View>
+                <View style={styles.slotRight}>
+                  <Text style={styles.slotAction}>Assign</Text>
+                </View>
+              </TouchableOpacity>
+            )}
+          />
+
           {slots.length === 1 && !loading && (
-            // auto-assign the single candidate after a short pause so guard can confirm
-            <Button title="Auto-assign this slot" onPress={() => assignToSlot(slots[0])} />
+            <PrimaryButton title="Auto-assign this slot" onPress={() => assignToSlot(slots[0])} />
           )}
-          <Button title="Assign Selected Slot" onPress={assignSelected} />
+
+          <PrimaryButton title="Assign Selected Slot" onPress={assignSelected} style={{ marginTop: 10 }} />
         </View>
       )}
+
       {scanned && !loading && (
-        <Button title="Scan Again" onPress={()=>{ setScanned(false); setUser(null); setSlots([]); setSelectedSlot(null); }} />
+        <TouchableOpacity style={styles.scanAgainButton} onPress={()=>{ setScanned(false); setUser(null); setSlots([]); setSelectedSlot(null); }}>
+          <Text style={styles.scanAgainText}>Scan Again</Text>
+        </TouchableOpacity>
       )}
+
       {/* Debug panel removed for production UI */}
     </View>
   );
 }
 
+
+
 const styles = StyleSheet.create({
-  container: { flex: 1, padding: 10 },
-  scanner: { flex: 1, overflow: 'hidden', borderRadius: 8 },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  info: { padding: 8 },
-  list: { flex: 1 },
-  title: { fontWeight: '600', marginBottom: 6 },
-  slot: { padding: 8, borderBottomWidth: 1, borderColor: '#eee' }
-  ,processingOverlay: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.4)' },
+  container: { flex: 1, padding: 12, backgroundColor: '#F6F7FA' },
+  segmentRow: { flexDirection: 'row', justifyContent: 'center', paddingVertical: 8, gap: 8 },
+  segmentButton: { paddingVertical: 8, paddingHorizontal: 18, borderRadius: 8, backgroundColor: '#EFEFEF', marginHorizontal: 6 },
+  segmentActive: { backgroundColor: '#C34C4D', elevation: 2 },
+  segmentText: { color: '#333', fontWeight: '600' },
+  segmentTextActive: { color: '#fff' },
+
+  scanner: { height: 280, borderRadius: 12, overflow: 'hidden', marginVertical: 8, backgroundColor: '#000' },
+  cameraContainer: { flex: 1 },
+  cameraPlaceholder: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  cameraPlaceholderText: { color: '#fff', marginTop: 8, textAlign: 'center', paddingHorizontal: 12 },
+  cameraExportInfo: { marginTop: 6, fontSize: 12, color: '#ddd', textAlign: 'center' },
+
+  scanOverlay: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
+  overlayRow: { height: 70, width: '100%', alignItems: 'center', justifyContent: 'center' },
+  overlayCenter: { flexDirection: 'row', alignItems: 'center' },
+  overlaySide: { width: 30, height: 160, backgroundColor: 'rgba(0,0,0,0.45)' },
+  scanFrame: { width: 220, height: 160, borderRadius: 8, borderWidth: 2, borderColor: '#fff', borderStyle: 'dashed' },
+  scanHint: { color: '#fff', fontSize: 12, marginTop: 8 },
+
+  processingOverlay: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.4)' },
   processingBox: { padding: 16, backgroundColor: '#222', borderRadius: 8, alignItems: 'center' },
-  debugPanel: { position: 'absolute', left: 8, right: 8, bottom: 8, maxHeight: 160, backgroundColor: 'rgba(255,255,255,0.92)', padding: 8, borderRadius: 6 }
+
+  userCard: { margin: 12, padding: 12, backgroundColor: '#fff', borderRadius: 10 },
+  userHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  userName: { fontSize: 16, fontWeight: '700' },
+  badge: { backgroundColor: '#F59E0B', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 16 },
+  badgeText: { color: '#fff', fontWeight: '700', fontSize: 12 },
+
+  userRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 },
+  userLabel: { color: '#6B7280', fontSize: 13 },
+  userValue: { fontWeight: '600' },
+
+  idPreview: { marginTop: 10 },
+  idImage: { width: 120, height: 80, borderRadius: 6 },
+  idDocButton: { padding: 8, backgroundColor: '#EFEFEF', borderRadius: 6 },
+  idDocText: { color: '#333' },
+
+  autoAssignText: { marginTop: 8, color: '#6B7280' },
+
+  section: { marginHorizontal: 12, marginTop: 8 },
+  sectionTitle: { fontWeight: '700', marginBottom: 8 },
+
+  vehicleRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
+  vehicleCard: { width: '48%', backgroundColor: '#fff', padding: 12, borderRadius: 8, marginBottom: 8, alignItems: 'center', borderWidth: 1, borderColor: '#EEE' },
+  vehicleCardSelected: { borderColor: '#C34C4D', shadowColor: '#C34C4D', shadowOpacity: 0.15, elevation: 3 },
+  vehicleEmoji: { fontSize: 28 },
+  vehiclePlate: { marginTop: 8, fontWeight: '700' },
+  vehicleType: { marginTop: 4, color: '#6B7280', fontSize: 12 },
+
+  layoutCard: { padding: 12, backgroundColor: '#fff', marginBottom: 8, borderRadius: 8, flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: '#EEE' },
+  layoutIcon: { fontSize: 20, marginLeft: 8 },
+  muted: { color: '#6B7280' },
+
+  list: { flex: 1, marginHorizontal: 12, marginTop: 8 },
+  listHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  listActions: { flexDirection: 'row', alignItems: 'center' },
+  linkButton: { paddingHorizontal: 8, paddingVertical: 6, borderRadius: 6, backgroundColor: '#fff', borderWidth: 1, borderColor: '#EEE' },
+  linkText: { color: '#1F2937', fontWeight: '600' },
+
+  title: { fontWeight: '700', marginBottom: 6 },
+  slotCard: { padding: 12, backgroundColor: '#fff', marginBottom: 8, borderRadius: 8, flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: '#EEE' },
+  slotSelected: { backgroundColor: '#E6F0FF', borderColor: '#9FC9FF' },
+  slotLeft: { flex: 1 },
+  slotNumber: { fontWeight: '700' },
+  slotMeta: { color: '#6B7280', marginTop: 4 },
+  slotRight: { alignItems: 'center', justifyContent: 'center' },
+  slotAction: { color: '#C34C4D', fontWeight: '700' },
+
+  scanAgainButton: { margin: 12, padding: 12, alignItems: 'center', borderRadius: 8, backgroundColor: '#fff', borderWidth: 1, borderColor: '#EEE' },
+  scanAgainText: { color: '#1F2937', fontWeight: '700' },
+
+  debugPanel: { position: 'absolute', left: 8, right: 8, bottom: 8, maxHeight: 160, backgroundColor: 'rgba(255,255,255,0.92)', padding: 8, borderRadius: 6 },
+  
+  requestPermissionButton: {
+  backgroundColor: '#c04a4a',
+  paddingVertical: 12,
+  paddingHorizontal: 20,
+  borderRadius: 6,
+  alignItems: 'center',
+  marginVertical: 4
+},
+requestPermissionButtonText: {
+  color: '#fff',
+  fontWeight: '600'
+}
 });

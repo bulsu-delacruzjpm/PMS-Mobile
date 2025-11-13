@@ -23,7 +23,7 @@ function normalizeBase(v?: string) {
 
 const HOSTED = normalizeBase(process.env?.NEXT_PUBLIC_BACKEND_URL as string | undefined);
 const CONFIGURED = normalizeBase(process.env?.NEXT_PUBLIC_API_URL as string | undefined);
-const ENV_BASE = HOSTED || CONFIGURED || 'https://bulsupms.com';
+const ENV_BASE = HOSTED || CONFIGURED || 'http://192.168.1.238:8000';
 
 // Map localhost to emulator-friendly host when running on Android emulators
 let API_BASE = ENV_BASE;

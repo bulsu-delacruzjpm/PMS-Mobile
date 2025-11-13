@@ -24,7 +24,7 @@ export default function AboutUs() {
 
 const styles = StyleSheet.create({
   container: {
-    padding: 20,
+    padding: 0,
     backgroundColor: '#fff',
   },
   header: {

@@ -1,7 +1,17 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, TouchableOpacity, ActivityIndicator, TextInput, ScrollView, StyleSheet } from 'react-native';
+import { 
+  View, 
+  Text, 
+  TouchableOpacity, 
+  ActivityIndicator, 
+  TextInput, 
+  ScrollView, 
+  StyleSheet,
+  StatusBar // Import StatusBar
+} from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { Header, Card, PrimaryButton } from '../components/ui';
+// We still need PrimaryButton for the cards, but not Header
+import { Card, PrimaryButton } from '../components/ui'; 
 import { apiFetch } from '../_lib/api';
 import { useRouter } from 'expo-router';
 
@@ -33,10 +43,21 @@ export default function GuardHome() {
 
   return (
     <View style={styles.container}>
-      <Header title="Guard — Available Parkings" />
+      {/* Set status bar text to light for the red background */}
+      <StatusBar barStyle="light-content" />
 
-      <View style={{ padding: 12 }}>
-        <TextInput placeholder="Search layouts..." value={query} onChangeText={setQuery} style={{ backgroundColor: '#fff', padding: 10, borderRadius: 8 }} />
+      {/* New header based on your image and unused styles */}
+      <View style={styles.headerBackground}>
+        <Text style={styles.title}>Available Parkings</Text>
+        <View style={styles.searchWrap}>
+          <TextInput
+            placeholder="Search layouts..."
+            value={query}
+            onChangeText={setQuery}
+            style={styles.searchInput}
+            placeholderTextColor="#9CA3AF" // Added for better UI
+          />
+        </View>
       </View>
 
       {loading ? (
@@ -44,11 +65,11 @@ export default function GuardHome() {
       ) : (
         <ScrollView contentContainerStyle={{ padding: 12, paddingBottom: 140 }} showsVerticalScrollIndicator={false}>
           {filtered.map((layout: any) => (
-            <Card key={layout.id} style={{ padding: 12 }}>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+            <Card key={layout.id} style={styles.card}>
+              <View style={styles.cardRow}>
                 <View>
-                  <Text style={{ fontSize: 16, fontWeight: '700' }}>{layout.name}</Text>
-                  <Text style={{ color: '#6B7280' }}>{layout.occupied}/{layout.total} occupied</Text>
+                  <Text style={styles.cardTitle}>{layout.name}</Text>
+                  <Text style={styles.cardMeta}>{layout.occupied}/{layout.total} occupied</Text>
                 </View>
                 <PrimaryButton title="Open" onPress={() => router.push({ pathname: '/parking-assignment/[id]', params: { id: String(layout.id) } } as any)} />
               </View>
@@ -57,22 +78,30 @@ export default function GuardHome() {
         </ScrollView>
       )}
 
+      {/* Floating Action Buttons */}
       <View style={{ position: 'absolute', right: 20, bottom: 24, flexDirection: 'row', gap: 12 }}>
         <TouchableOpacity
-          style={[styles.iconButton, { backgroundColor: '#10B981' }]}
+          style={[styles.iconButton, { backgroundColor: '#10B981' }]} // Contacts (Green)
           onPress={() => router.push('/contacts')}
           accessibilityLabel="Contacts"
         >
           <MaterialCommunityIcons name="account-multiple" size={24} color="#fff" />
         </TouchableOpacity>
         <TouchableOpacity
-          style={styles.iconButton}
+          style={styles.iconButton} // Inbox (Blue)
           onPress={() => router.push('/main-home/inbox')}
           accessibilityLabel="Inbox"
         >
           <MaterialCommunityIcons name="message-text-outline" size={28} color="#fff" />
         </TouchableOpacity>
-        <PrimaryButton title="Open Scanner" onPress={() => router.push('/guard/scan')} />
+        {/* Changed "Open Scanner" to an icon button for consistency */}
+        <TouchableOpacity
+          style={[styles.iconButton, { backgroundColor: '#C34C4D' }]} // Scanner (Red)
+          onPress={() => router.push('/guard/scan')}
+          accessibilityLabel="Open Scanner"
+        >
+          <MaterialCommunityIcons name="qrcode-scan" size={24} color="#fff" />
+        </TouchableOpacity>
       </View>
     </View>
   );
@@ -80,23 +109,63 @@ export default function GuardHome() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F5F4F4' },
-  headerBackground: { backgroundColor: '#D32F2F', height: 120, position: 'absolute', left: 0, right: 0, top: 0 },
-  title: { color: '#fff', fontSize: 22, fontWeight: '700', paddingTop: 40, paddingHorizontal: 16, marginBottom: 8 },
-  searchWrap: { marginTop: 8, paddingHorizontal: 12 },
-  searchInput: { backgroundColor: '#fff', padding: 10, borderRadius: 8 },
-  card: { backgroundColor: '#fff', borderRadius: 12, padding: 12, marginBottom: 12, marginHorizontal: 6, shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 4, elevation: 2 },
-  cardRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  cardTitle: { fontWeight: '700', fontSize: 16 },
-  cardMeta: { color: '#666' },
-  scanButton: { position: 'absolute', bottom: 24, right: 20, backgroundColor: '#C34C4D', paddingVertical: 12, paddingHorizontal: 18, borderRadius: 40, elevation: 6 },
-  scanButtonText: { color: '#fff', fontWeight: '700' }
-  ,iconButton: {
-    backgroundColor: '#1976D2',
+  // --- MODIFIED STYLES ---
+  headerBackground: { 
+    backgroundColor: '#D32F2F', // This red is from your original unused styles
+    paddingBottom: 16,
+    // Removed height and position: 'absolute' to make it a normal flow element
+  },
+  title: { 
+    color: '#fff', 
+    fontSize: 24, // Made text slightly larger
+    fontWeight: '700', 
+    paddingTop: 50, // Added padding for status bar (adjust as needed)
+    paddingHorizontal: 16, 
+    marginBottom: 12,
+  },
+  searchWrap: { 
+    paddingHorizontal: 16, // Matched title padding
+  },
+  searchInput: { 
+    backgroundColor: '#fff', 
+    padding: 12, // Slightly more padding
+    borderRadius: 8,
+    fontSize: 16, // Set font size
+  },
+  iconButton: {
+    backgroundColor: '#1976D2', // Default blue color
     borderRadius: 40,
+    width: 56, // Fixed width
+    height: 56, // Fixed height
     padding: 12,
     justifyContent: 'center',
     alignItems: 'center',
     elevation: 6,
-    marginRight: 4
-  }
+    // Removed marginRight, parent View now uses 'gap'
+  },
+  // --- UNMODIFIED STYLES ---
+  card: { 
+    backgroundColor: '#fff', 
+    borderRadius: 12, 
+    padding: 12, 
+    marginBottom: 12, 
+    marginHorizontal: 6, 
+    shadowColor: '#000', 
+    shadowOpacity: 0.05, 
+    shadowRadius: 4, 
+    elevation: 2 
+  },
+  cardRow: { 
+    flexDirection: 'row', 
+    justifyContent: 'space-between', 
+    alignItems: 'center' 
+  },
+  cardTitle: { 
+    fontWeight: '700', 
+    fontSize: 16 
+  },
+  cardMeta: { 
+    color: '#666' 
+  },
+  // Removed unused scanButton and scanButtonText styles
 });

@@ -74,11 +74,6 @@ const Profile = () => {
     <View className="flex-1 bg-[#F5F4F4]">
       <ScrollView contentContainerStyle={{ flexGrow: 1 }}>
         <View className="items-center px-6 pt-0">
-          {/* Profile Title */}
-          <Text className="text-black text-3xl font-bold mb-2" style={{ top: -10 }}>
-            Profile
-          </Text>
-
           {/* Profile Card */}
           <View className="h-auto w-full bg-F5F4F4 rounded-lg p-4 space-y-12" style={{ height: '100%' }}>
             {/* Profile Image and Info */}

@@ -72,7 +72,7 @@ const FeedbackView = ({ onClose }: { onClose?: () => void }) => {
   };
 
   return (
-    <View style={{ padding: 16 }}>
+    <View style={{ padding: 16, marginTop: 20, }}>
       <Text style={{ fontWeight: '700', fontSize: 18, marginBottom: 8 }}>Send Feedback</Text>
       <Text style={{ marginBottom: 6 }}>Rating</Text>
       <View style={{ flexDirection: 'row', marginBottom: 12, alignItems: 'center' }}>

@@ -10,8 +10,8 @@ export default function ChooseRole() {
     <SafeAreaView className="flex-1 bg-white px-6">
       <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
       <View className="mt-12 items-center">
-        <Text className="text-2xl font-bold">Register an account</Text>
-        <Text className="text-sm text-gray-600 mt-2">Choose your role to continue</Text>
+        <Text className="text-2xl font-bold"></Text>
+        <Text className="text-sm text-white-600 mt-2"></Text>
       </View>
 
       <Header title="Register an account" subtitle="Choose your role to continue" />
@@ -27,7 +27,7 @@ export default function ChooseRole() {
         </Card>
 
         <TouchableOpacity className="mt-6" onPress={() => router.push({ pathname: '/login/login' } as any)}>
-          <Text className="text-sm text-blue-600 text-center">Back to Sign In</Text>
+          <Text className="text-sm text-red-600 text-center">Back to Sign In</Text>
         </TouchableOpacity>
       </View>
     </SafeAreaView>

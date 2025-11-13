@@ -137,20 +137,35 @@ export default function Notification() {
 
   return (
     <View style={styles.wrapper}>
-      <View style={styles.header}><Text style={styles.headerTitle}>Notifications</Text></View>
+      {/* Header */}
+      <View style={styles.header}>
+        <Text style={styles.headerTitle}>Notifications</Text>
+      </View>
+
+      {/* Notifications List */}
       <ScrollView contentContainerStyle={styles.content}>
-        {items.map(n => {
-          // Normalize payload / message for modern UI
-          let payload = (n.data && typeof n.data === 'object') ? n.data : (n.payload && typeof n.payload === 'object') ? n.payload : {};
-          // legacy rows may store message directly
+        {items.map((n: any) => {
+          // Normalize payload / message
+          let payload =
+            n.data && typeof n.data === 'object'
+              ? n.data
+              : n.payload && typeof n.payload === 'object'
+              ? n.payload
+              : {};
           const rawMessage = n.message || (payload && payload.message) || '';
           let displayMessage = rawMessage;
-          if ((n.type === 'parking_assigned' || payload.type === 'parking_assigned') && (payload.parking_slot_id || payload.slot_id)) {
+          if (
+            (n.type === 'parking_assigned' || payload.type === 'parking_assigned') &&
+            (payload.parking_slot_id || payload.slot_id)
+          ) {
             const sid = payload.parking_slot_id || payload.slot_id;
             displayMessage = `Assigned parking slot ${sid}`;
           }
 
-          const iconName = (n.type === 'parking_assigned' || payload.type === 'parking_assigned') ? 'car' : 'bell-outline';
+          const iconName =
+            n.type === 'parking_assigned' || payload.type === 'parking_assigned'
+              ? 'car'
+              : 'bell-outline';
 
           return (
             <TouchableOpacity
@@ -161,28 +176,70 @@ export default function Notification() {
               style={[styles.card, n.read ? { opacity: 0.6 } : {}]}
             >
               <View style={styles.cardHeader}>
-                <MaterialCommunityIcons name={iconName as any} size={22} color={n.type === 'parking_assigned' ? '#047857' : '#D32F2F'} />
+                <MaterialCommunityIcons
+                  name={iconName as any}
+                  size={22}
+                  color={n.type === 'parking_assigned' ? '#047857' : '#D32F2F'}
+                />
                 <View style={styles.cardText}>
-                  <Text style={styles.cardTitle}>{n.title || displayMessage || (n.type ? (String(n.type).replace(/_/g, ' ').toUpperCase()) : 'Notice')}</Text>
-                  <Text style={styles.cardTimestamp}>{new Date(n.created_at).toLocaleString()}</Text>
+                  <Text style={styles.cardTitle}>
+                    {n.title ||
+                      displayMessage ||
+                      (n.type
+                        ? String(n.type).replace(/_/g, ' ').toUpperCase()
+                        : 'Notice')}
+                  </Text>
+                  <Text style={styles.cardTimestamp}>
+                    {new Date(n.created_at).toLocaleString()}
+                  </Text>
                 </View>
               </View>
-
+              {displayMessage ? (
+                <Text style={styles.cardMessage}>{displayMessage}</Text>
+              ) : null}
             </TouchableOpacity>
           );
         })}
       </ScrollView>
+
       {/* Incident modal */}
-      <Modal visible={modalVisible} animationType="slide" transparent={true} onRequestClose={() => setModalVisible(false)}>
-        <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.4)' }}>
-          <View style={{ width: '90%', backgroundColor: '#fff', borderRadius: 8, padding: 16 }}>
+      <Modal
+        visible={modalVisible}
+        animationType="slide"
+        transparent={true}
+        onRequestClose={() => setModalVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalBox}>
             <Text style={{ fontSize: 18, fontWeight: '700' }}>Incident Report</Text>
-            <Text style={{ marginTop: 8 }}>{modalPayload?.message || 'You were mentioned in an incident.'}</Text>
-            <Text style={{ marginTop: 8, color: '#666' }}>Reports mentioning you: {modalPayload?.reportCount ?? 'N/A'}</Text>
-            <View style={{ flexDirection: 'row', justifyContent: 'flex-end', marginTop: 12, gap: 8 }}>
-              <Pressable onPress={() => setModalVisible(false)} style={{ padding: 8 }}><Text>Close</Text></Pressable>
-              <Pressable onPress={() => openChatWithAdmin(modalPayload?.adminUserId)} style={{ padding: 8 }}><Text style={{ color: '#D32F2F' }}>Chat with Admin</Text></Pressable>
-              <Pressable onPress={() => { setModalVisible(false); router.push({ pathname: '/available_parking/[id]', params: { id: String(modalPayload?.incidentId) } } as any); }} style={{ padding: 8 }}><Text>View Report</Text></Pressable>
+            <Text style={{ marginTop: 8 }}>
+              {modalPayload?.message || 'You were mentioned in an incident.'}
+            </Text>
+            <Text style={{ marginTop: 8, color: '#666' }}>
+              Reports mentioning you: {modalPayload?.reportCount ?? 'N/A'}
+            </Text>
+            <View style={styles.modalActions}>
+              <Pressable onPress={() => setModalVisible(false)} style={{ padding: 8 }}>
+                <Text>Close</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => openChatWithAdmin(modalPayload?.adminUserId)}
+                style={{ padding: 8 }}
+              >
+                <Text style={{ color: '#D32F2F' }}>Chat with Admin</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => {
+                  setModalVisible(false);
+                  router.push({
+                    pathname: '/available_parking/[id]',
+                    params: { id: String(modalPayload?.incidentId) },
+                  } as any);
+                }}
+                style={{ padding: 8 }}
+              >
+                <Text>View Report</Text>
+              </Pressable>
             </View>
           </View>
         </View>
@@ -191,7 +248,12 @@ export default function Notification() {
   );
 }
 
-function NotificationCard({ icon, title, timestamp, message }: {
+function NotificationCard({
+  icon,
+  title,
+  timestamp,
+  message,
+}: {
   icon: React.ReactNode;
   title: string;
   timestamp: string;
@@ -214,45 +276,51 @@ function NotificationCard({ icon, title, timestamp, message }: {
 const styles = StyleSheet.create({
   wrapper: {
     flex: 1,
-    backgroundColor: '#F5F4F4',
+    backgroundColor: '#F5F7FA',
   },
   header: {
     backgroundColor: '#D32F2F',
-    height: 100,
+    height: 140,
     justifyContent: 'flex-end',
-    paddingBottom: 16,
+    paddingBottom: 20,
     paddingHorizontal: 20,
+    shadowColor: '#000',
+    
   },
   headerTitle: {
     color: '#fff',
-    fontSize: 28,
-    fontWeight: 'bold',
+    fontSize: 26,
+    fontWeight: '700',
+    textAlign: 'center',
+    letterSpacing: 0.5,
   },
   content: {
     padding: 20,
   },
   card: {
     backgroundColor: '#fff',
-    borderRadius: 8,
-    padding: 16,
+    borderRadius: 14,
+    padding: 18,
     marginBottom: 16,
-    shadowColor: '#000',
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-    elevation: 2,
+    shadowColor: '#C34C4D',
+    shadowOpacity: 0.08,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 3,
   },
   cardHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 8,
+    marginBottom: 10,
   },
   cardText: {
     marginLeft: 12,
+    flex: 1,
   },
   cardTitle: {
     fontSize: 16,
-    fontWeight: 'bold',
-    color: '#333',
+    fontWeight: '700',
+    color: '#C34C4D',
   },
   cardTimestamp: {
     fontSize: 12,
@@ -262,6 +330,25 @@ const styles = StyleSheet.create({
   cardMessage: {
     fontSize: 14,
     color: '#444',
-    marginTop: 4,
+    marginTop: 6,
+    lineHeight: 20,
+  },
+  modalOverlay: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: 'rgba(0,0,0,0.4)',
+  },
+  modalBox: {
+    width: '90%',
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 20,
+  },
+  modalActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    marginTop: 16,
+    gap: 8,
   },
 });
